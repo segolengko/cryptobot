@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#0f1117">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>CryptoBot</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <link rel="manifest" href="/static/manifest.json">
+    <link rel="stylesheet" href="/static/css/style.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        dark: '#0f1117',
+                        card: '#1a1d29',
+                        border: '#2a2d3a',
+                        success: '#22c55e',
+                        danger: '#ef4444',
+                        primary: '#3b82f6',
+                        text: '#ffffff',
+                        muted: '#9ca3af'
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-dark text-text antialiased selection:bg-primary selection:text-white overscroll-none">
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="fixed top-4 left-0 right-0 z-50 flex flex-col items-center gap-2 pointer-events-none px-4"></div>
+
+    <!-- Login Screen -->
+    <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-dark">
+        <div class="w-full max-w-sm p-6 bg-card rounded-2xl shadow-2xl border border-border mx-4">
+            <div class="flex justify-center mb-6 text-primary">
+                <i data-lucide="bot" class="w-16 h-16"></i>
+            </div>
+            <h1 class="text-2xl font-bold text-center mb-8">CryptoBot</h1>
+            <form id="login-form" class="space-y-6">
+                <div>
+                    <label class="block text-sm font-medium text-muted mb-2">Access PIN</label>
+                    <input type="password" id="pin-input" class="w-full bg-dark border border-border rounded-xl px-4 py-3 text-center text-2xl tracking-[0.5em] focus:outline-none focus:border-primary transition-colors" pattern="[0-9]*" inputmode="numeric" required>
+                </div>
+                <div id="login-error" class="text-danger text-sm text-center hidden">Invalid PIN</div>
+                <button type="submit" class="w-full bg-primary hover:bg-blue-600 text-white font-medium py-3 rounded-xl transition-colors">
+                    Unlock Dashboard
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- App Shell -->
+    <div id="app" class="hidden h-screen flex flex-col overflow-hidden">
+        
+        <!-- Header -->
+        <header class="h-16 flex items-center justify-between px-4 bg-card/80 backdrop-blur-md border-b border-border z-30 pt-safe">
+            <div class="flex items-center gap-2">
+                <i data-lucide="bot" class="w-6 h-6 text-primary"></i>
+                <span class="font-bold text-lg">CryptoBot</span>
+            </div>
+            <div class="flex items-center gap-3">
+                <button id="btn-guide" class="text-xs bg-primary/20 text-primary border border-primary/40 px-3 py-1 rounded-full flex items-center gap-1.5 hover:bg-primary/30 transition-colors">
+                    <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+                    <span>Panduan</span>
+                </button>
+                <div id="bot-status-badge" class="flex items-center gap-2 px-3 py-1 bg-dark rounded-full border border-border text-sm">
+                    <div class="w-2 h-2 rounded-full bg-muted status-dot"></div>
+                    <span class="status-text">Unknown</span>
+                </div>
+                <button id="btn-notifications" class="relative text-muted hover:text-white transition-colors">
+                    <i data-lucide="bell" class="w-6 h-6"></i>
+                    <span id="notif-badge" class="absolute -top-1 -right-1 w-3 h-3 bg-danger rounded-full hidden"></span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Notification Panel -->
+        <div id="notification-panel" class="fixed inset-y-0 right-0 w-full md:w-96 bg-card border-l border-border z-40 transform translate-x-full transition-transform duration-300 pt-16 flex flex-col">
+            <div class="p-4 border-b border-border flex justify-between items-center bg-card">
+                <h2 class="font-semibold">Notifications</h2>
+                <button id="btn-close-notifs" class="text-muted hover:text-white"><i data-lucide="x"></i></button>
+            </div>
+            <div id="notifications-list" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+        </div>
+
+        <!-- Main Content -->
+        <main id="page-container" class="flex-1 overflow-y-auto pb-20 relative">
+            
+            <!-- Dashboard Page -->
+            <div id="page-dashboard" class="page-content hidden p-4 space-y-6">
+                <!-- Total Equity Card -->
+                <div class="bg-card rounded-2xl p-5 border border-border shadow-lg">
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="text-sm font-medium text-muted">Total Equity</span>
+                        <span id="val-daily-pct" class="text-sm font-medium px-2 py-1 rounded bg-success/10 text-success">+0.00%</span>
+                    </div>
+                    <div class="text-3xl font-bold tracking-tight mb-4" id="val-equity">$0.00</div>
+                    <div class="text-xs text-muted mb-4" id="val-daily-pnl">+$0.00 Today</div>
+                    <div class="h-40 w-full" id="equity-chart"></div>
+                </div>
+
+                <!-- Stats Grid -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-card rounded-2xl p-4 border border-border flex items-center justify-between">
+                        <div>
+                            <div class="text-xs text-muted mb-1">Win Rate</div>
+                            <div class="text-xl font-bold" id="val-winrate">0%</div>
+                        </div>
+                        <div class="relative w-10 h-10 flex items-center justify-center">
+                            <svg class="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
+                                <path class="text-dark stroke-current" stroke-width="3.5" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                                <path id="winrate-circle" class="text-primary stroke-current" stroke-width="3.5" stroke-dasharray="0, 100" stroke-linecap="round" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="bg-card rounded-2xl p-4 border border-border">
+                        <div class="text-xs text-muted mb-1">Open Trades</div>
+                        <div class="text-xl font-bold" id="val-open-trades">0</div>
+                        <div class="text-[10px] text-muted mt-1"><span id="val-total-trades">0</span> total today</div>
+                    </div>
+                </div>
+
+                <!-- Recent Signals -->
+                <div class="space-y-3">
+                    <div class="flex justify-between items-center">
+                        <h3 class="font-semibold text-sm">Active Signals</h3>
+                        <button onclick="app.navigate('signals')" class="text-xs text-primary hover:underline">View All</button>
+                    </div>
+                    <div id="recent-signals-list" class="space-y-2"></div>
+                </div>
+            </div>
+
+            <!-- Trades Page -->
+            <div id="page-trades" class="page-content hidden p-4 flex flex-col h-full space-y-4">
+                <div class="flex bg-card p-1 rounded-xl border border-border shrink-0">
+                    <button class="tab-btn flex-1 py-1.5 text-sm font-medium rounded-lg bg-dark shadow text-white transition-all" data-target="open-positions">Open Positions</button>
+                    <button class="tab-btn flex-1 py-1.5 text-sm font-medium rounded-lg text-muted hover:text-white transition-all" data-target="trade-history">Trade History</button>
+                </div>
+                <div id="open-positions" class="tab-content flex-1 overflow-y-auto space-y-3"></div>
+                <div id="trade-history" class="tab-content hidden flex-1 overflow-y-auto space-y-3">
+                    <input type="text" id="trade-search" placeholder="Search pairs..." class="w-full bg-card border border-border rounded-xl px-4 py-2 mb-3 text-sm focus:outline-none focus:border-primary">
+                    <div id="history-list" class="space-y-2"></div>
+                </div>
+            </div>
+
+            <!-- Signals Page -->
+            <div id="page-signals" class="page-content hidden p-4">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="font-semibold">Live Signals & Analysis</h2>
+                    <span class="text-xs text-muted">5m / 15m Confluence</span>
+                </div>
+                <div id="signals-list" class="space-y-4"></div>
+            </div>
+
+            <!-- Backtest Page -->
+            <div id="page-backtest" class="page-content hidden p-4 space-y-6">
+                <div class="bg-card rounded-2xl p-5 border border-border shadow-lg">
+                    <h2 class="font-semibold mb-1">Simulasi & Backtesting</h2>
+                    <p class="text-xs text-muted mb-4">Uji strategi bot pada data historis sebelum live trading.</p>
+                    <form id="backtest-form" class="space-y-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs text-muted mb-1">Pair</label>
+                                <select id="bt-pair" class="w-full bg-dark border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary">
+                                    <option value="BTC/USDT">BTC/USDT</option>
+                                    <option value="ETH/USDT">ETH/USDT</option>
+                                    <option value="SOL/USDT">SOL/USDT</option>
+                                    <option value="BNB/USDT">BNB/USDT</option>
+                                    <option value="XRP/USDT">XRP/USDT</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-muted mb-1">Timeframe</label>
+                                <select id="bt-tf" class="w-full bg-dark border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary">
+                                    <option value="5m">5m (Scalp)</option>
+                                    <option value="15m" selected>15m (Moderat)</option>
+                                    <option value="1h">1h (Trend)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-muted mb-1">Modal Awal ($ USD)</label>
+                            <input type="number" id="bt-balance" value="10000" class="w-full bg-dark border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary">
+                        </div>
+                        <button type="submit" id="btn-run-backtest" class="w-full bg-primary hover:bg-blue-600 text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2">
+                            <i data-lucide="play" class="w-4 h-4"></i>
+                            <span>Jalankan Backtest Sekarang</span>
+                        </button>
+                    </form>
+                </div>
+                
+                <div id="backtest-results" class="hidden space-y-4">
+                    <div class="bg-card rounded-2xl p-5 border border-border shadow-lg space-y-4">
+                        <div class="flex justify-between items-center border-b border-border pb-3">
+                            <h3 class="font-semibold text-base">Hasil Backtest</h3>
+                            <span id="bt-res-pair" class="text-xs bg-dark px-2.5 py-1 rounded border border-border font-mono">BTC/USDT</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 text-center">
+                            <div class="bg-dark p-3 rounded-xl border border-border">
+                                <div class="text-xs text-muted">Win Rate</div>
+                                <div class="text-lg font-bold text-success" id="bt-winrate">0%</div>
+                            </div>
+                            <div class="bg-dark p-3 rounded-xl border border-border">
+                                <div class="text-xs text-muted">Total PnL</div>
+                                <div class="text-lg font-bold" id="bt-pnl">$0.00</div>
+                            </div>
+                            <div class="bg-dark p-3 rounded-xl border border-border">
+                                <div class="text-xs text-muted">Profit Factor</div>
+                                <div class="text-sm font-semibold" id="bt-pf">0.00</div>
+                            </div>
+                            <div class="bg-dark p-3 rounded-xl border border-border">
+                                <div class="text-xs text-muted">Max Drawdown</div>
+                                <div class="text-sm font-semibold text-danger" id="bt-dd">0.00%</div>
+                            </div>
+                        </div>
+                        <div class="text-xs text-muted flex justify-between px-1">
+                            <span>Total Trades: <strong id="bt-total-trades" class="text-white">0</strong></span>
+                            <span>Menang: <strong id="bt-wins" class="text-success">0</strong> | Kalah: <strong id="bt-losses" class="text-danger">0</strong></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings Page -->
+            <div id="page-settings" class="page-content hidden p-4 space-y-6">
+                <!-- Bot Control Card -->
+                <div class="bg-card rounded-2xl p-5 border border-border">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="font-semibold">Engine Bot</h3>
+                            <div class="text-sm text-muted">Saklar Utama Bot</div>
+                        </div>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="toggle-bot">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+
+                    <!-- Trading Mode Switcher -->
+                    <div class="p-4 bg-dark rounded-xl border border-border space-y-3">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <div class="text-sm font-medium">Mode Trading</div>
+                                <div class="text-xs text-muted">Pilih mode simulasi atau uang asli</div>
+                            </div>
+                            <span class="text-xs font-bold px-2.5 py-1 rounded bg-primary/20 text-primary border border-primary/30" id="val-mode">PAPER</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 pt-1">
+                            <button id="btn-set-paper" onclick="app.switchMode('PAPER')" class="py-2 px-3 rounded-lg text-xs font-semibold bg-primary text-white border border-primary/50 transition-all flex items-center justify-center gap-1">
+                                <i data-lucide="shield" class="w-3.5 h-3.5"></i> PAPER (Simulasi)
+                            </button>
+                            <button id="btn-set-live" onclick="app.switchMode('LIVE')" class="py-2 px-3 rounded-lg text-xs font-semibold bg-dark text-muted hover:text-white border border-border transition-all flex items-center justify-center gap-1">
+                                <i data-lucide="zap" class="w-3.5 h-3.5"></i> LIVE (Tokocrypto)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Parameters Card -->
+                <div class="bg-card rounded-2xl p-5 border border-border space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h3 class="font-semibold">Parameter Risiko & Sinyal</h3>
+                        <button onclick="app.saveSettings()" class="text-xs bg-primary hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg font-medium transition-colors">
+                            Simpan Perubahan
+                        </button>
+                    </div>
+                    <div class="space-y-4">
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <label class="text-xs text-muted">Risiko Per Trade (%)</label>
+                                <span class="text-xs font-mono text-primary" id="lbl-risk">1.5%</span>
+                            </div>
+                            <input type="range" id="input-risk" class="w-full accent-primary" min="0.5" max="5.0" step="0.1" value="1.5" oninput="document.getElementById('lbl-risk').textContent = this.value + '%'">
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <label class="text-xs text-muted">Batas Max Drawdown (%)</label>
+                                <span class="text-xs font-mono text-primary" id="lbl-dd">10%</span>
+                            </div>
+                            <input type="range" id="input-dd" class="w-full accent-primary" min="5" max="25" step="1" value="10" oninput="document.getElementById('lbl-dd').textContent = this.value + '%'">
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <label class="text-xs text-muted">Threshold Skor Masuk (Min Score)</label>
+                                <span class="text-xs font-mono text-primary" id="lbl-score">60</span>
+                            </div>
+                            <input type="range" id="input-score" class="w-full accent-primary" min="50" max="85" step="5" value="60" oninput="document.getElementById('lbl-score').textContent = this.value">
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <label class="text-xs text-muted">Target Take-Profit (Risk:Reward Ratio)</label>
+                                <span class="text-xs font-mono text-primary" id="lbl-tp">1:1.5</span>
+                            </div>
+                            <input type="range" id="input-tp" class="w-full accent-primary" min="1.0" max="3.0" step="0.1" value="1.5" oninput="document.getElementById('lbl-tp').textContent = '1:' + this.value">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Info & Guide Card -->
+                <div class="bg-card rounded-2xl p-5 border border-border space-y-3">
+                    <h3 class="font-semibold text-sm">Pusat Bantuan & Panduan</h3>
+                    <p class="text-xs text-muted">Pelajari cara kerja algoritma konfluensi, kalkulasi trailing stop, dan pengelolaan modal.</p>
+                    <button onclick="app.openGuide()" class="w-full py-2.5 bg-dark hover:bg-border border border-border rounded-xl text-xs font-medium text-white transition-colors flex items-center justify-center gap-2">
+                        <i data-lucide="book-open" class="w-4 h-4 text-primary"></i>
+                        <span>Buka Panduan Lengkap Bot</span>
+                    </button>
+                </div>
+
+                <!-- About -->
+                <div class="text-center text-xs text-muted pt-2">
+                    <p>CryptoBot v1.0.0 — Tokocrypto Engine</p>
+                    <p class="mt-1">Koneksi Backend: <span class="text-success font-medium">Aktif</span></p>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- Bottom Navigation -->
+        <nav class="h-16 bg-card/90 backdrop-blur-md border-t border-border flex justify-around items-center pb-safe z-30">
+            <button class="nav-btn flex flex-col items-center p-2 text-primary" data-page="dashboard">
+                <i data-lucide="layout-dashboard" class="w-6 h-6 mb-1"></i>
+                <span class="text-[10px] font-medium">Dashboard</span>
+            </button>
+            <button class="nav-btn flex flex-col items-center p-2 text-muted hover:text-white transition-colors" data-page="trades">
+                <i data-lucide="briefcase" class="w-6 h-6 mb-1"></i>
+                <span class="text-[10px] font-medium">Trades</span>
+            </button>
+            <button class="nav-btn flex flex-col items-center p-2 text-muted hover:text-white transition-colors" data-page="signals">
+                <i data-lucide="activity" class="w-6 h-6 mb-1"></i>
+                <span class="text-[10px] font-medium">Signals</span>
+            </button>
+            <button class="nav-btn flex flex-col items-center p-2 text-muted hover:text-white transition-colors" data-page="backtest">
+                <i data-lucide="history" class="w-6 h-6 mb-1"></i>
+                <span class="text-[10px] font-medium">Backtest</span>
+            </button>
+            <button class="nav-btn flex flex-col items-center p-2 text-muted hover:text-white transition-colors" data-page="settings">
+                <i data-lucide="settings" class="w-6 h-6 mb-1"></i>
+                <span class="text-[10px] font-medium">Settings</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- Guide Modal -->
+    <div id="guide-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-card border border-border rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="p-4 border-b border-border flex justify-between items-center bg-dark">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="book-open" class="w-5 h-5 text-primary"></i>
+                    <h3 class="font-bold text-base">Panduan Penggunaan Bot</h3>
+                </div>
+                <button onclick="document.getElementById('guide-modal').classList.add('hidden')" class="text-muted hover:text-white p-1">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-4 text-xs text-gray-300 leading-relaxed">
+                <div>
+                    <h4 class="font-semibold text-white text-sm mb-1 text-primary">1. Cara Kerja Analisis Sinyal (Scoring 0–100)</h4>
+                    <p>Bot menganalisis 5 indikator teknikal & pola secara bersamaan:</p>
+                    <ul class="list-disc list-inside mt-1 space-y-0.5 text-muted">
+                        <li><strong>Harmonic Patterns (30%)</strong>: Gartley, Bat, Butterfly, Crab, Shark.</li>
+                        <li><strong>MACD (20%)</strong>: Crossover momentum & zero-line verification.</li>
+                        <li><strong>Order Blocks / SMC (20%)</strong>: Area likuiditas institusional, FVG, BOS.</li>
+                        <li><strong>RSI (15%)</strong>: Kondisi Oversold/Overbought & Bullish/Bearish Divergence.</li>
+                        <li><strong>Bollinger Bands (15%)</strong>: Bounce level dan Volatility Squeeze.</li>
+                    </ul>
+                    <p class="mt-1">Bot hanya akan masuk posisi (Entry) jika <strong>Total Skor $\ge 60$</strong> dan timeframe 15m sejalan dengan 5m.</p>
+                </div>
+
+                <div class="border-t border-border pt-3">
+                    <h4 class="font-semibold text-white text-sm mb-1 text-primary">2. Manajemen Risiko Otomatis</h4>
+                    <ul class="list-disc list-inside space-y-0.5 text-muted">
+                        <li><strong>Stop-Loss (SL)</strong>: Dihitung dinamis menggunakan volatilitas ATR ($1.5\times$ ATR).</li>
+                        <li><strong>Take-Profit (TP)</strong>: Ditargetkan dengan Risk:Reward minimal $1:1.5$.</li>
+                        <li><strong>Trailing Stop</strong>: Otomatis aktif begitu profit mencapai $1R$, mengunci profit saat harga terus naik.</li>
+                    </ul>
+                </div>
+
+                <div class="border-t border-border pt-3">
+                    <h4 class="font-semibold text-white text-sm mb-1 text-primary">3. Mode Simulasi vs Live</h4>
+                    <p class="text-muted">Gunakan tombol <strong>PAPER (Simulasi)</strong> di tab Settings untuk latihan tanpa uang sungguhan. Begitu Anda puas dengan hasil dan performanya, Anda dapat beralih ke <strong>LIVE</strong> dengan sekali klik.</p>
+                </div>
+            </div>
+            <div class="p-3 border-t border-border bg-dark flex justify-end">
+                <button onclick="document.getElementById('guide-modal').classList.add('hidden')" class="px-4 py-1.5 bg-primary hover:bg-blue-600 text-white rounded-lg text-xs font-medium">
+                    Saya Mengerti
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals Overlay -->
+    <div id="modal-overlay" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4"></div>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

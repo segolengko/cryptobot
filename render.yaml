@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: cryptobot-trading
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py run
+    envVars:
+      - key: TRADING_MODE
+        value: PAPER
+      - key: DASHBOARD_PIN
+        sync: false
+      - key: DASHBOARD_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: EXCHANGE_API_KEY
+        sync: false
+      - key: EXCHANGE_API_SECRET
+        sync: false
